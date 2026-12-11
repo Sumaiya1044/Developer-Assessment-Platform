@@ -1,19 +1,26 @@
+
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { login, saveAuth } from "../../../lib/auth";
+import {
+  login,
+  saveAuth,
+  getDashboardPath,
+  type UserRole,
+} from "../../../lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
+  async function handleLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMessage("");
     setLoading(true);
@@ -27,14 +34,24 @@ export default function LoginPage() {
       }
 
       const token = result.data?.accessToken;
+      const role = (
+        result.data?.user?.role || result.data?.role
+      )?.toUpperCase();
 
       if (!token) {
         setMessage("Access token পাওয়া যায়নি।");
         return;
       }
 
-      saveAuth(token);
-      router.push("/");
+      if (!["ADMIN", "COMPANY", "CANDIDATE"].includes(role)) {
+        setMessage("Invalid user role.");
+        return;
+      }
+
+      saveAuth(token, role as UserRole);
+
+      router.replace(getDashboardPath(role as UserRole));
+
     } catch {
       setMessage("Server connection failed. আবার চেষ্টা করো।");
     } finally {
@@ -58,14 +75,24 @@ export default function LoginPage() {
             required
           />
 
-          <input
-            type="password"
-            placeholder="Password"
-            className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              placeholder="Password"
+              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3 pr-20"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-blue-400"
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
 
           <button
             type="submit"
