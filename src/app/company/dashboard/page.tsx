@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from "react";
@@ -29,6 +30,7 @@ export default function CompanyDashboard() {
               ← Back to Admin
             </Link>
           )}
+
           <h1 className="text-2xl font-bold text-cyan-400">
             DevAssess Company
           </h1>
@@ -51,6 +53,7 @@ export default function CompanyDashboard() {
             {[
               "Create Assessment",
               "Manage Questions",
+              "Publish Assessment",
               "Invite Candidates",
               "View Results",
             ].map((item) => (
@@ -58,10 +61,32 @@ export default function CompanyDashboard() {
                 key={item}
                 className="rounded-xl border border-white/10 bg-[#111a2d] p-6"
               >
-                <h3 className="text-lg font-semibold">{item}</h3>
-                <p className="text-slate-400 mt-2">
-                  Manage your {item.toLowerCase()}.
-                </p>
+                {item === "View Results" ? (
+                  <Link href="/company/results" className="block">
+                    <h3 className="text-lg font-semibold">{item}</h3>
+                    <p className="text-slate-400 mt-2">
+                      View candidate assessment results.
+                    </p>
+                  </Link>
+                ) : (
+                  <Link
+                    href={
+                      item === "Create Assessment"
+                        ? "/company/assessments/create"
+                        : item === "Manage Questions"
+                        ? "/company/assessments/manage-questions"
+                        : item === "Publish Assessment"
+                        ? "/company/assessments/publish"
+                        : "/company/assessments/invite"
+                    }
+                    className="block"
+                  >
+                    <h3 className="text-lg font-semibold">{item}</h3>
+                    <p className="text-slate-400 mt-2">
+                      Manage your {item.toLowerCase()}.
+                    </p>
+                  </Link>
+                )}
               </div>
             ))}
           </div>

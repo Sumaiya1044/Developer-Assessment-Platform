@@ -1,0 +1,420 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import DashboardGuard from "../../../../components/DashboardGuard";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://devassess-backend.onrender.com/api";
+
+type Attempt = {
+  id: number;
+  assessmentId: number;
+  status: string;
+  startedAt: string;
+  expiresAt: string;
+  attemptNumber: number;
+};
+
+type Question = {
+  id: number;
+  type: string;
+  title: string;
+  description: string;
+  points: number;
+  options: string[] | string;
+};
+
+function AssessmentAttemptContent() {
+  const params = useParams();
+  const router = useRouter();
+
+  const assessmentId = Number(params.assessmentId);
+
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [message, setMessage] = useState("Starting assessment...");
+  const [loading, setLoading] = useState(true);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  useEffect(() => {
+    async function startAssessment() {
+      try {
+        const token = localStorage.getItem("accessToken");
+
+        if (!token) {
+          router.replace("/login");
+          return;
+        }
+
+        const response = await fetch(`${API_URL}/v1/attempts/start`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ assessmentId }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to start assessment");
+        }
+
+        const currentAttempt = data.data;
+        setAttempt(currentAttempt);
+
+        const questionResponse = await fetch(
+          `${API_URL}/v1/assessments/${assessmentId}/problems`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        const questionData = await questionResponse.json();
+
+        if (!questionResponse.ok || !questionData.success) {
+          throw new Error(
+            questionData.message || "Failed to load assessment questions"
+          );
+        }
+
+        const questionList = Array.isArray(questionData.data)
+          ? questionData.data
+          : questionData.data?.data || [];
+
+        setQuestions(questionList);
+        setMessage("Assessment started successfully!");
+      } catch (error) {
+        setMessage(
+          error instanceof Error ? error.message : "Something went wrong."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (assessmentId > 0) {
+      startAssessment();
+    } else {
+      setMessage("Invalid assessment ID.");
+      setLoading(false);
+    }
+  }, [assessmentId, router]);
+
+  useEffect(() => {
+    if (!attempt?.expiresAt || result) return;
+
+    const updateTimer = () => {
+      const remaining = Math.max(
+        0,
+        Math.floor(
+          (new Date(attempt.expiresAt).getTime() - Date.now()) / 1000
+        )
+      );
+
+      setSecondsLeft(remaining);
+    };
+
+    updateTimer();
+
+    const interval = setInterval(updateTimer, 1000);
+
+    return () => clearInterval(interval);
+  }, [attempt, result]);
+
+  const formatTime = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+
+    return `${String(minutes).padStart(2, "0")}:${String(
+      remainingSeconds
+    ).padStart(2, "0")}`;
+  };
+
+  const selectAnswer = (questionId: number, option: string) => {
+    const answer = option.replace(/^[a-z]\.\s*/i, "").trim();
+
+    setAnswers((previous) => ({
+      ...previous,
+      [questionId]: answer,
+    }));
+  };
+
+  const submitAssessment = async () => {
+    if (!attempt || submitting || result) return;
+
+    if (secondsLeft <= 0) {
+      setMessage("Assessment time has expired.");
+      return;
+    }
+
+    if (Object.keys(answers).length === 0) {
+      setMessage("Please answer at least one question before submitting.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Are you sure you want to submit your assessment?"
+    );
+
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    setMessage("Submitting your assessment...");
+
+    try {
+      const token = localStorage.getItem("accessToken");
+
+      if (!token) {
+        router.replace("/login");
+        return;
+      }
+
+      for (const question of questions) {
+        if (question.type !== "MCQ" || answers[question.id] === undefined) {
+          continue;
+        }
+
+        const response = await fetch(`${API_URL}/v1/submissions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            attemptId: attempt.id,
+            assessmentQuestionId: question.id,
+            answer: answers[question.id],
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to save an answer");
+        }
+      }
+
+      const response = await fetch(
+        `${API_URL}/v1/attempts/${attempt.id}/submit`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to submit assessment");
+      }
+
+      setResult(data.data);
+      setMessage("Assessment submitted successfully!");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Submission failed."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <DashboardGuard allowedRole="CANDIDATE">
+      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+        <div className="max-w-4xl mx-auto">
+          <button
+            onClick={() => router.push("/candidate/invitations")}
+            className="text-cyan-400 hover:text-cyan-300 mb-6"
+          >
+            ← Back to My Invitations
+          </button>
+
+          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-6 md:p-8">
+            <h1 className="text-3xl font-bold text-cyan-400">
+              Assessment Attempt
+            </h1>
+
+            <p className="text-slate-400 mt-2">
+              Assessment ID: {assessmentId}
+            </p>
+
+            <p className="mt-6 text-slate-300">{message}</p>
+
+            {loading && <p className="mt-4">Please wait...</p>}
+
+            {attempt && (
+              <div className="mt-6 space-y-3 border-b border-white/10 pb-6">
+                <p>Attempt ID: {attempt.id}</p>
+                <p>Attempt Number: {attempt.attemptNumber}</p>
+                <p>Status: {result ? "SUBMITTED" : attempt.status}</p>
+                <p>
+                  Started At: {new Date(attempt.startedAt).toLocaleString()}
+                </p>
+                <p>
+                  Expires At: {new Date(attempt.expiresAt).toLocaleString()}
+                </p>
+
+                {!result && (
+                  <p className="text-xl font-bold text-yellow-400">
+                    Time Remaining: {formatTime(secondsLeft)}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {attempt && !result && !loading && (
+              <div className="mt-8 space-y-8">
+                <h2 className="text-2xl font-bold text-cyan-400">
+                  Assessment Questions
+                </h2>
+
+                {questions.map((question, index) => {
+                  let options: string[] = [];
+
+                  try {
+                    options =
+                      typeof question.options === "string"
+                        ? JSON.parse(question.options)
+                        : question.options || [];
+                  } catch {
+                    options = [];
+                  }
+
+                  return (
+                    <div
+                      key={question.id}
+                      className="rounded-lg border border-white/10 bg-[#080d19] p-5"
+                    >
+                      <div className="flex justify-between gap-4">
+                        <h3 className="text-lg font-semibold">
+                          {index + 1}. {question.title}
+                        </h3>
+
+                        <span className="text-cyan-400 whitespace-nowrap">
+                          {question.points} marks
+                        </span>
+                      </div>
+
+                      <p className="mt-3 text-slate-300 whitespace-pre-line">
+                        {question.description}
+                      </p>
+
+                      {question.type === "MCQ" ? (
+                        <div className="mt-5 flex flex-col gap-3">
+                          {options.map((option, optionIndex) => {
+                            const value = option
+                              .replace(/^[a-z]\.\s*/i, "")
+                              .trim();
+
+                            return (
+                              <label
+                                key={optionIndex}
+                                className={`flex w-full items-center gap-3 rounded-lg border p-3 cursor-pointer ${
+                                  answers[question.id] === value
+                                    ? "border-cyan-400 bg-cyan-400/10"
+                                    : "border-white/10 hover:border-cyan-400/50"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`question-${question.id}`}
+                                  value={value}
+                                  checked={answers[question.id] === value}
+                                  onChange={() =>
+                                    selectAnswer(question.id, value)
+                                  }
+                                  disabled={secondsLeft <= 0 || submitting}
+                                  className="accent-cyan-400"
+                                />
+
+                                <span>{option}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="mt-4 text-yellow-400">
+                          This question type is not supported yet.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {questions.length === 0 && (
+                  <p className="text-slate-400">
+                    No questions found for this assessment.
+                  </p>
+                )}
+
+                <button
+                  onClick={submitAssessment}
+                  disabled={
+                    submitting ||
+                    secondsLeft <= 0 ||
+                    questions.length === 0
+                  }
+                  className="w-full rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-600 disabled:cursor-not-allowed text-[#080d19] font-bold py-3"
+                >
+                  {submitting ? "Submitting..." : "Submit Assessment"}
+                </button>
+              </div>
+            )}
+
+            {result && (
+              <div className="mt-8 rounded-lg border border-cyan-400/30 bg-[#080d19] p-6 space-y-3">
+                <h2 className="text-2xl font-bold text-cyan-400">
+                  Assessment Result
+                </h2>
+
+                <p>Total Score: {result.totalScore}</p>
+                <p>Maximum Score: {result.maxScore}</p>
+                <p>
+                  Percentage:{" "}
+                  {Number(result.percentage).toFixed(2)}%
+                </p>
+                <p>
+                  Result:{" "}
+                  <span
+                    className={
+                      result.passed ? "text-green-400" : "text-red-400"
+                    }
+                  >
+                    {result.passed ? "PASSED" : "NOT PASSED"}
+                  </span>
+                </p>
+
+                <button
+                  onClick={() => router.push("/candidate/dashboard")}
+                  className="mt-4 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#080d19] font-bold px-6 py-3"
+                >
+                  Back to Dashboard
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </DashboardGuard>
+  );
+}
+
+export default function AssessmentAttemptPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-white">Loading assessment...</p>}>
+      <AssessmentAttemptContent />
+    </Suspense>
+  );
+}

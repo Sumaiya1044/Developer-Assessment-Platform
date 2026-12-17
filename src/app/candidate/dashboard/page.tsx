@@ -50,6 +50,7 @@ export default function CandidateDashboard() {
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mt-8">
             {[
               "Available Assessments",
+              "My Invitations",
               "My Submissions",
               "My Results",
             ].map((item) => (
@@ -57,7 +58,7 @@ export default function CandidateDashboard() {
                 key={item}
                 className="rounded-xl border border-white/10 bg-[#111a2d] p-6"
               >
-                <h3 className="text-xl font-semibold">{item}</h3>
+                <h3 className="text-xl font-semibold">{item === "My Invitations" ? <Link href="/candidate/invitations" className="hover:text-cyan-400">{item}</Link> : item === "Available Assessments" ? <Link href="/candidate/available-assessments" className="hover:text-cyan-400">{item}</Link> : item === "My Results" ? <Link href="/candidate/results" className="hover:text-cyan-400">{item}</Link> : item === "My Submissions" ? <Link href="/candidate/submissions" className="hover:text-cyan-400">{item}</Link> : item}</h3>
                 <p className="text-slate-400 mt-2">
                   View your {item.toLowerCase()}.
                 </p>
