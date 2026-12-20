@@ -23,7 +23,7 @@ type Question = {
   title: string;
   description: string;
   points: number;
-  options: string[] | string;
+  options?: string[] | string | null;
 };
 
 function AssessmentAttemptContent() {
@@ -35,6 +35,12 @@ function AssessmentAttemptContent() {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [codeAnswers, setCodeAnswers] = useState<Record<number, string>>({});
+  const [languages, setLanguages] = useState<Record<number, string>>({});
+  const [customInputs, setCustomInputs] = useState<Record<number, string>>({});
+  const [runOutputs, setRunOutputs] = useState<Record<number, any>>({});
+  const [runningQuestion, setRunningQuestion] = useState<number | null>(null);
+  const [writtenAnswers, setWrittenAnswers] = useState<Record<number, string>>({});
   const [message, setMessage] = useState("Starting assessment...");
   const [loading, setLoading] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -148,6 +154,59 @@ function AssessmentAttemptContent() {
     }));
   };
 
+  const runCode = async (questionId: number) => {
+    if (!attempt || runningQuestion !== null) return;
+
+    const code = codeAnswers[questionId] || "";
+    if (!code.trim()) {
+      setMessage("Please write your code first.");
+      return;
+    }
+
+    setRunningQuestion(questionId);
+    setRunOutputs((previous) => ({ ...previous, [questionId]: null }));
+
+    try {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        router.replace("/login");
+        return;
+      }
+
+      const response = await fetch(API_URL + "/v1/submissions/run", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({
+          attemptId: attempt.id,
+          assessmentQuestionId: questionId,
+          code,
+          language: languages[questionId] || "python",
+          input: customInputs[questionId] || "",
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Code execution failed");
+      }
+
+      setRunOutputs((previous) => ({ ...previous, [questionId]: data.data }));
+    } catch (error) {
+      setRunOutputs((previous) => ({
+        ...previous,
+        [questionId]: {
+          status: "Error",
+          stderr: error instanceof Error ? error.message : "Code execution failed",
+        },
+      }));
+    } finally {
+      setRunningQuestion(null);
+    }
+  };
+
   const submitAssessment = async () => {
     if (!attempt || submitting || result) return;
 
@@ -156,11 +215,26 @@ function AssessmentAttemptContent() {
       return;
     }
 
-    if (Object.keys(answers).length === 0) {
-      setMessage("Please answer at least one question before submitting.");
-      return;
-    }
+      const hasAnswer = questions.some((question) => {
+        if (question.type === "MCQ") {
+          return answers[question.id] !== undefined;
+        }
 
+        if (question.type === "CODING") {
+          return Boolean((codeAnswers[question.id] || "").trim());
+        }
+
+        if (question.type === "WRITTEN") {
+          return Boolean((writtenAnswers[question.id] || "").trim());
+        }
+
+        return false;
+      });
+
+      if (!hasAnswer) {
+        setMessage("Please answer at least one question before submitting.");
+        return;
+      }
     const confirmed = window.confirm(
       "Are you sure you want to submit your assessment?"
     );
@@ -173,35 +247,42 @@ function AssessmentAttemptContent() {
     try {
       const token = localStorage.getItem("accessToken");
 
-      if (!token) {
-        router.replace("/login");
-        return;
-      }
-
-      for (const question of questions) {
-        if (question.type !== "MCQ" || answers[question.id] === undefined) {
-          continue;
+        if (!token) {
+          router.replace("/login");
+          return;
         }
 
-        const response = await fetch(`${API_URL}/v1/submissions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            attemptId: attempt.id,
-            assessmentQuestionId: question.id,
-            answer: answers[question.id],
-          }),
-        });
+        for (const question of questions) {
+          const writtenAnswer = (writtenAnswers[question.id] || "").trim();
 
-        const data = await response.json();
+          if (question.type === "MCQ" && answers[question.id] === undefined) continue;
+          if (question.type === "CODING" && !(codeAnswers[question.id] || "").trim()) continue;
+          if (question.type === "WRITTEN" && !writtenAnswer) continue;
+          if (!["MCQ", "CODING", "WRITTEN"].includes(question.type)) continue;
 
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || "Failed to save an answer");
+          const response = await fetch(`${API_URL}/v1/submissions`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              attemptId: attempt.id,
+              assessmentQuestionId: question.id,
+              ...(question.type === "MCQ"
+                ? { answer: answers[question.id] }
+                : question.type === "CODING"
+                  ? { code: codeAnswers[question.id], language: languages[question.id] || "python" }
+                  : { answer: writtenAnswer }),
+            }),
+          });
+
+          const data = await response.json();
+
+          if (!response.ok || !data.success) {
+            throw new Error(data.message || "Failed to save an answer");
+          }
         }
-      }
 
       const response = await fetch(
         `${API_URL}/v1/attempts/${attempt.id}/submit`,
@@ -344,10 +425,76 @@ function AssessmentAttemptContent() {
                             );
                           })}
                         </div>
+                      ) : question.type === "CODING" ? (
+                        <div className="mt-5 space-y-4">
+                          <div>
+                            <label className="mb-2 block text-sm text-slate-300">Programming Language</label>
+                            <select
+                              value={languages[question.id] || "python"}
+                              onChange={(e) => setLanguages((prev) => ({ ...prev, [question.id]: e.target.value }))}
+                              disabled={secondsLeft <= 0 || submitting}
+                              className="w-full rounded-lg border border-white/10 bg-[#111a2d] p-3 text-white"
+                            >
+                              <option value="python">Python</option>
+                              <option value="javascript">JavaScript</option>
+                              <option value="cpp">C++</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-2 block text-sm text-slate-300">Your Code</label>
+                            <textarea
+                              value={codeAnswers[question.id] || ""}
+                              onChange={(e) => setCodeAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))}
+                              placeholder="Write your code here..."
+                              rows={12}
+                              disabled={secondsLeft <= 0 || submitting}
+                              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-4 font-mono text-sm text-green-300 outline-none focus:border-cyan-400"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-2 block text-sm text-slate-300">Custom Input (stdin)</label>
+                            <textarea
+                              value={customInputs[question.id] || ""}
+                              onChange={(e) => setCustomInputs((prev) => ({ ...prev, [question.id]: e.target.value }))}
+                              placeholder="Enter custom input..."
+                              rows={3}
+                              disabled={secondsLeft <= 0 || submitting}
+                              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3 font-mono text-sm text-white outline-none focus:border-cyan-400"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => runCode(question.id)}
+                            disabled={secondsLeft <= 0 || submitting || runningQuestion !== null}
+                            className="rounded-lg bg-green-500 px-6 py-2 font-bold text-[#080d19] hover:bg-green-400 disabled:bg-slate-600 disabled:cursor-not-allowed"
+                          >
+                            {runningQuestion === question.id ? "Running..." : "Run Code"}
+                          </button>
+                          {runOutputs[question.id] && (
+                            <div className="rounded-lg border border-white/10 bg-[#080d19] p-4 space-y-2">
+                              <p className="font-semibold text-cyan-400">Execution Result</p>
+                              <p className="text-sm text-slate-300">Status: {runOutputs[question.id].status}</p>
+                              {runOutputs[question.id].stdout !== null && runOutputs[question.id].stdout !== undefined && (
+                                <pre className="whitespace-pre-wrap break-words text-sm text-green-300">Output: {runOutputs[question.id].stdout}</pre>
+                              )}
+                              {(runOutputs[question.id].stderr || runOutputs[question.id].compileOutput) && (
+                                <pre className="whitespace-pre-wrap break-words text-sm text-red-400">{runOutputs[question.id].stderr || runOutputs[question.id].compileOutput}</pre>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       ) : (
-                        <p className="mt-4 text-yellow-400">
-                          This question type is not supported yet.
-                        </p>
+                          <div className="mt-5">
+                            <label className="mb-2 block text-sm text-slate-300">Your Answer</label>
+                            <textarea
+                              value={writtenAnswers[question.id] || ""}
+                              onChange={(e) => setWrittenAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))}
+                              placeholder="Write your answer here..."
+                              rows={8}
+                              disabled={secondsLeft <= 0 || submitting}
+                              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-4 text-white outline-none focus:border-cyan-400"
+                            />
+                          </div>
                       )}
                     </div>
                   );

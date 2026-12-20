@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import DashboardGuard from "../../../components/DashboardGuard";
 
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://devassess-backend.onrender.com/api";
 
 interface ResultItem {
   attemptId: number;
@@ -19,6 +22,13 @@ interface ResultItem {
     percentage: number;
     passed: boolean;
   };
+  writtenSubmissions?: {
+    questionId: number;
+    title: string;
+    score: number | null;
+    feedback: string | null;
+    status: string;
+  }[];
 }
 
 export default function CandidateResults() {
@@ -32,7 +42,7 @@ export default function CandidateResults() {
         const token = localStorage.getItem("accessToken");
 
         const response = await fetch(
-          `https://devassess-backend.onrender.com/api/v1/attempts/my-results`,
+          `${API_URL}/v1/attempts/my-results`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -125,6 +135,40 @@ export default function CandidateResults() {
               >
                 {item.result.passed ? "PASSED" : "NOT PASSED"}
               </p>
+
+              {item.writtenSubmissions &&
+                item.writtenSubmissions.length > 0 && (
+                  <div className="mt-5 border-t border-white/10 pt-4">
+                    <h3 className="font-semibold text-cyan-400 mb-3">
+                      Written Evaluation Feedback
+                    </h3>
+
+                    {item.writtenSubmissions.map((submission) => (
+                      <div
+                        key={submission.questionId}
+                        className="mb-3 rounded-lg bg-[#080d19] p-4"
+                      >
+                        <p className="font-medium text-white">
+                          {submission.title}
+                        </p>
+
+                        <p className="mt-2 text-slate-300">
+                          Score: {submission.score ?? "Pending"}
+                        </p>
+
+                        <p className="mt-2 text-slate-400">
+                          Feedback:{" "}
+                          {submission.feedback ||
+                            "Feedback not available yet."}
+                        </p>
+
+                        <p className="mt-2 text-sm text-slate-500">
+                          Evaluation Status: {submission.status}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
             </div>
           ))}
         </div>
