@@ -76,7 +76,7 @@ function AssessmentAttemptContent() {
         setAttempt(currentAttempt);
 
         const questionResponse = await fetch(
-          `${API_URL}/v1/assessments/${assessmentId}/problems`,
+          `${API_URL}/v1/assessments/${assessmentId}/candidate-problems`,
           {
             headers: {
               Authorization: `Bearer ${token}`,

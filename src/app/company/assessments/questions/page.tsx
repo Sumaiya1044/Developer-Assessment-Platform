@@ -23,8 +23,10 @@ export default function QuestionsPage() {
   useEffect(() => {
     async function loadQuestions() {
       try {
-        const response = await fetch(
-          `${API_URL}/v1/assessments/1/problems`
+        const token = localStorage.getItem("accessToken");
+      const response = await fetch(
+          `${API_URL}/v1/assessments/1/problems`,
+          { headers: { Authorization: `Bearer ${token}` } }
         );
         const data = await response.json();
 
