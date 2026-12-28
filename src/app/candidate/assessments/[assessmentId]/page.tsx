@@ -46,6 +46,8 @@ function AssessmentAttemptContent() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<any>(null);
+const [tabSwitchCount, setTabSwitchCount] = useState(0);
+const [showTabWarning, setShowTabWarning] = useState(false);
 
   useEffect(() => {
     async function startAssessment() {
@@ -57,7 +59,7 @@ function AssessmentAttemptContent() {
           return;
         }
 
-        const response = await fetch(`${API_URL}/v1/attempts/start`, {
+      const response = await fetch(`${API_URL}/attempts/start`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -76,7 +78,7 @@ function AssessmentAttemptContent() {
         setAttempt(currentAttempt);
 
         const questionResponse = await fetch(
-          `${API_URL}/v1/assessments/${assessmentId}/candidate-problems`,
+         `${API_URL}/assessments/${assessmentId}/candidate-problems`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -135,7 +137,45 @@ function AssessmentAttemptContent() {
 
     return () => clearInterval(interval);
   }, [attempt, result]);
+  useEffect(() => {
+    if (!attempt || result) return;
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        setTabSwitchCount((previous) => previous + 1);
+        setShowTabWarning(true);
+
+        const token = localStorage.getItem("accessToken");
+
+        if (token && attempt?.id) {
+          fetch(`${API_URL}/attempts/${attempt.id}/cheating-activity`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              action: "TAB_SWITCH",
+            }),
+          }).catch((error) => {
+            console.error("Failed to record tab switch:", error);
+          });
+        }
+      }
+    };
+
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+
+    return () => {
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+    };
+  }, [attempt, result]);
   const formatTime = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
@@ -173,7 +213,7 @@ function AssessmentAttemptContent() {
         return;
       }
 
-      const response = await fetch(API_URL + "/v1/submissions/run", {
+      const response = await fetch(API_URL + "/submissions/run",  {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -260,7 +300,7 @@ function AssessmentAttemptContent() {
           if (question.type === "WRITTEN" && !writtenAnswer) continue;
           if (!["MCQ", "CODING", "WRITTEN"].includes(question.type)) continue;
 
-          const response = await fetch(`${API_URL}/v1/submissions`, {
+const response = await fetch(`${API_URL}/submissions`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -285,7 +325,7 @@ function AssessmentAttemptContent() {
         }
 
       const response = await fetch(
-        `${API_URL}/v1/attempts/${attempt.id}/submit`,
+        `${API_URL}/attempts/${attempt.id}/submit`,
         {
           method: "POST",
           headers: {
@@ -332,6 +372,23 @@ function AssessmentAttemptContent() {
             </p>
 
             <p className="mt-6 text-slate-300">{message}</p>
+
+            {showTabWarning && (
+              <div className="mt-4 rounded-lg border border-red-500 bg-red-500/10 p-4">
+                <p className="font-bold text-red-400">
+                  ⚠️ Warning: Tab Switching Detected!
+                </p>
+                <p className="mt-2 text-white">
+                  You have switched tabs {tabSwitchCount} time(s).
+                </p>
+                <button
+                  onClick={() => setShowTabWarning(false)}
+                  className="mt-3 rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+                >
+                  I Understand
+                </button>
+              </div>
+            )}
 
             {loading && <p className="mt-4">Please wait...</p>}
 
