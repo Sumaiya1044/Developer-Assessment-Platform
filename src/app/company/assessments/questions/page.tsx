@@ -52,7 +52,7 @@ export default function QuestionsPage() {
 
   return (
     <DashboardGuard allowedRole="COMPANY">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-4xl mx-auto">
           <Link
             href="/company/dashboard"
@@ -61,7 +61,7 @@ export default function QuestionsPage() {
             ← Back to Dashboard
           </Link>
 
-          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-6 md:p-8">
+          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6 md:p-8">
             <h1 className="text-3xl font-bold text-cyan-400">
               Question List
             </h1>

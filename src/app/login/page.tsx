@@ -1,32 +1,47 @@
 
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useAuthStore } from "../../store/authStore";
 import {
-  login,
-  saveAuth,
+  login, demoLogin,
   getDashboardPath,
   type UserRole,
 } from "../../../lib/auth";
 
+const loginSchema = z.object({
+  email: z.string().email("correct Email Address "),
+  password: z.string().min(1, "Password "),
+});
+
+type LoginFormData = z.infer<typeof loginSchema>;
+
 export default function LoginPage() {
   const router = useRouter();
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const setAuth = useAuthStore((state) => state.setAuth);
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleLogin(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginFormData>({
+    resolver: zodResolver(loginSchema),
+  });
+
+  async function handleLogin(values: LoginFormData) {
     setMessage("");
     setLoading(true);
 
     try {
-      const result = await login({ email, password });
+      const result = await login(values);
 
       if (!result.success) {
         setMessage(result.message || "Login failed");
@@ -39,7 +54,7 @@ export default function LoginPage() {
       )?.toUpperCase();
 
       if (!token) {
-        setMessage("Access token পাওয়া যায়নি।");
+        setMessage("Access token not found");
         return;
       }
 
@@ -48,41 +63,63 @@ export default function LoginPage() {
         return;
       }
 
-      saveAuth(token, role as UserRole);
-
+      setAuth(token, role as UserRole);
       router.replace(getDashboardPath(role as UserRole));
-
     } catch {
-      setMessage("Server connection failed. আবার চেষ্টা করো।");
+      setMessage("Server connection failed.");
     } finally {
       setLoading(false);
     }
   }
 
+  async function handleDemoLogin(role: UserRole) {
+    setMessage("");
+    setLoading(true);
+    try {
+      const result = await demoLogin(role);
+      if (!result.success) {
+        setMessage(result.message || "Demo login failed");
+        return;
+      }
+      const token = result.data?.accessToken;
+      if (!token) { setMessage("Access token not found"); return; }
+      setAuth(token, role);
+      router.replace(getDashboardPath(role));
+    } catch {
+      setMessage("Demo login connection failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#080d19] px-5 text-white">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111a2d] p-8">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111a2d] p-5 sm:p-8">
         <h1 className="text-3xl font-bold">Welcome Back</h1>
         <p className="mt-2 text-slate-400">Login to Developer Assess</p>
 
-        <form onSubmit={handleLogin} className="mt-7 space-y-5">
-          <input
-            type="email"
-            placeholder="Email Address"
-            className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+        <form onSubmit={handleSubmit(handleLogin)} className="mt-7 space-y-5">
+          <div>
+            <input
+              type="email"
+              placeholder="Email Address"
+              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
+              {...register("email")}
+            />
+            {errors.email && (
+              <p className="mt-1 text-sm text-red-400">
+                {errors.email.message}
+              </p>
+            )}
+          </div>
 
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Password"
               className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3 pr-20"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
+              {...register("password")}
             />
 
             <button
@@ -92,6 +129,12 @@ export default function LoginPage() {
             >
               {showPassword ? "Hide" : "Show"}
             </button>
+
+            {errors.password && (
+              <p className="mt-1 text-sm text-red-400">
+                {errors.password.message}
+              </p>
+            )}
           </div>
 
           <button
@@ -102,6 +145,12 @@ export default function LoginPage() {
             {loading ? "Logging in..." : "Login"}
           </button>
         </form>
+
+        <div className="mt-4 space-y-3">
+          <button type="button" onClick={() => handleDemoLogin("ADMIN")} disabled={loading} className="w-full rounded-lg border border-cyan-400 p-3 font-semibold text-cyan-400 hover:bg-cyan-400/10 disabled:opacity-50">Demo Login as Admin</button>
+          <button type="button" onClick={() => handleDemoLogin("COMPANY")} disabled={loading} className="w-full rounded-lg border border-purple-400 p-3 font-semibold text-purple-400 hover:bg-purple-400/10 disabled:opacity-50">Demo Login as Company</button>
+          <button type="button" onClick={() => handleDemoLogin("CANDIDATE")} disabled={loading} className="w-full rounded-lg border border-green-400 p-3 font-semibold text-green-400 hover:bg-green-400/10 disabled:opacity-50">Demo Login as Candidate</button>
+        </div>
 
         {message && (
           <p className="mt-4 text-sm text-red-400">{message}</p>

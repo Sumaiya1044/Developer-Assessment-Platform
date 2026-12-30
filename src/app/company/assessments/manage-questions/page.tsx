@@ -2,17 +2,37 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { z } from "zod";
 import DashboardGuard from "../../../../components/DashboardGuard";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://devassess-backend.onrender.com/api";
+  "https://devassess-backend.onrender.com/api/v1";
 
 type QuestionType = "MCQ" | "WRITTEN" | "CODING";
+
+type Assessment = {
+  id: number;
+  title: string;
+  status: string;
+  price: number;
+  companyId: number;
+};
+
+const questionSchema = z.object({
+  title: z.string().trim().min(3, "Title must be at least 3 characters").max(300),
+  description: z.string().trim().min(1, "Description is required").max(10000),
+  marks: z.coerce.number().int().min(1, "Marks must be at least 1"),
+  position: z.coerce.number().int().min(1, "Position must be at least 1"),
+  options: z.string(),
+  testCases: z.string(),
+});
 
 export default function ManageQuestionsPage() {
   const router = useRouter();
 
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
   const [type, setType] = useState<QuestionType>("MCQ");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -23,32 +43,134 @@ export default function ManageQuestionsPage() {
   const [testCases, setTestCases] = useState("");
   const [position, setPosition] = useState("1");
   const [loading, setLoading] = useState(false);
+  const [assessmentLoading, setAssessmentLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
 
+  const selectedAssessment = assessments.find(
+    (assessment) => String(assessment.id) === selectedAssessmentId
+  );
+
   useEffect(() => {
-    async function loadQuestions() {
+    async function loadAssessments() {
       try {
         const token = localStorage.getItem("accessToken");
-      const response = await fetch(
-          `${API_URL}/v1/assessments/1/problems`,
-          { headers: { Authorization: `Bearer ${token}` } }
+
+        if (!token) {
+          router.replace("/login");
+          return;
+        }
+
+        const response = await fetch(
+          `${API_URL}/assessments/my-assessments`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
         );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to load assessments");
+        }
+
+        const list = Array.isArray(data.data) ? data.data : [];
+        setAssessments(list);
+
+        if (list.length > 0) {
+          setSelectedAssessmentId(String(list[0].id));
+        }
+      } catch (error) {
+        setMessage(
+          error instanceof Error ? error.message : "Could not load assessments"
+        );
+      } finally {
+        setAssessmentLoading(false);
+      }
+    }
+
+    loadAssessments();
+  }, [router]);
+
+  useEffect(() => {
+    async function loadQuestions() {
+      if (!selectedAssessmentId) return;
+
+      try {
+        const token = localStorage.getItem("accessToken");
+
+        const response = await fetch(
+          `${API_URL}/assessments/${selectedAssessmentId}/problems`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+
         const data = await response.json();
 
         if (response.ok && Array.isArray(data.data)) {
           setPosition(String(data.data.length + 1));
+        } else {
+          setPosition("1");
         }
       } catch {
-        // Keep the default position if loading fails.
+        setPosition("1");
       }
     }
 
     loadQuestions();
-  }, []);
+  }, [selectedAssessmentId]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
+    const validation = questionSchema.safeParse({
+      title,
+      description,
+      marks,
+      position,
+      options,
+      testCases,
+    });
+
+    if (!validation.success) {
+      setMessage(validation.error.issues[0]?.message || "Invalid form data");
+      setSuccess(false);
+      return;
+    }
+
+    if (type === "MCQ") {
+      const choices = options
+        .split("\n")
+        .map((option) => option.trim())
+        .filter(Boolean);
+
+      if (choices.length < 2) {
+        setMessage("MCQ must have at least 2 options.");
+        setSuccess(false);
+        return;
+      }
+    }
+
+    if (type === "CODING" && testCases.trim()) {
+      try {
+        const parsed = JSON.parse(testCases);
+
+        if (!Array.isArray(parsed)) {
+          throw new Error("Test cases must be a JSON array.");
+        }
+      } catch {
+        setMessage("Please enter valid JSON array for Test Cases.");
+        setSuccess(false);
+        return;
+      }
+    }
+
+    if (!selectedAssessment) {
+      setMessage("Please select an assessment first.");
+      setSuccess(false);
+      return;
+    }
 
     setLoading(true);
     setMessage("");
@@ -69,7 +191,7 @@ export default function ManageQuestionsPage() {
       }
 
       const questionBody = {
-        companyId: 1,
+        companyId: selectedAssessment.companyId,
         type,
         title,
         description,
@@ -80,16 +202,14 @@ export default function ManageQuestionsPage() {
             .map((option) => option.trim())
             .filter(Boolean),
         }),
-        ...(expectedAnswer.trim() && {
-          expectedAnswer,
-        }),
+        ...(expectedAnswer.trim() && { expectedAnswer }),
         ...(solution.trim() && { solution }),
         ...(parsedTestCases !== undefined && {
           testCases: parsedTestCases,
         }),
       };
 
-      const questionResponse = await fetch(`${API_URL}/v1/problems`, {
+      const questionResponse = await fetch(`${API_URL}/problems`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -109,7 +229,7 @@ export default function ManageQuestionsPage() {
       const problemId = questionData.data.id;
 
       const attachResponse = await fetch(
-        `${API_URL}/v1/assessments/1/problems`,
+        `${API_URL}/assessments/${selectedAssessmentId}/problems`,
         {
           method: "POST",
           headers: {
@@ -134,7 +254,9 @@ export default function ManageQuestionsPage() {
       }
 
       setSuccess(true);
-      setMessage(`Question created and added successfully! Question ID: ${problemId}`);
+      setMessage(
+        `Question created and added successfully! Question ID: ${problemId}`
+      );
 
       setTitle("");
       setDescription("");
@@ -156,7 +278,7 @@ export default function ManageQuestionsPage() {
 
   return (
     <DashboardGuard allowedRole="COMPANY">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-3xl mx-auto">
           <button
             onClick={() => router.push("/company/dashboard")}
@@ -165,7 +287,7 @@ export default function ManageQuestionsPage() {
             ← Back to Dashboard
           </button>
 
-          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-6 md:p-8">
+          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6 md:p-8">
             <h1 className="text-3xl font-bold text-cyan-400">
               Manage Questions
             </h1>
@@ -177,9 +299,39 @@ export default function ManageQuestionsPage() {
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
                 <label className="block mb-2 font-medium">
-                  Question Type
+                  Select Assessment
                 </label>
 
+                {assessmentLoading ? (
+                  <p className="text-slate-400">Loading assessments...</p>
+                ) : assessments.length === 0 ? (
+                  <p className="text-red-400">
+                    No assessments found. Create an assessment first.
+                  </p>
+                ) : (
+                  <select
+                    required
+                    value={selectedAssessmentId}
+                    onChange={(e) => {
+                      setSelectedAssessmentId(e.target.value);
+                      setMessage("");
+                    }}
+                    className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
+                  >
+                    {assessments.map((assessment) => (
+                      <option key={assessment.id} value={assessment.id}>
+                        ID: {assessment.id} - {assessment.title} -{" "}
+                        {assessment.status}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div>
+                <label className="block mb-2 font-medium">
+                  Question Type
+                </label>
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value as QuestionType)}
@@ -278,9 +430,7 @@ export default function ManageQuestionsPage() {
               </div>
 
               <div>
-                <label className="block mb-2 font-medium">
-                  Marks
-                </label>
+                <label className="block mb-2 font-medium">Marks</label>
                 <input
                   type="number"
                   required
@@ -313,7 +463,7 @@ export default function ManageQuestionsPage() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || assessmentLoading || !selectedAssessment}
                 className="w-full rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 py-3 font-semibold"
               >
                 {loading ? "Adding Question..." : "Create & Add Question"}

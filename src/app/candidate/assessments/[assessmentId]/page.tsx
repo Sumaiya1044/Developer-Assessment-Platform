@@ -353,7 +353,7 @@ const response = await fetch(`${API_URL}/submissions`, {
 
   return (
     <DashboardGuard allowedRole="CANDIDATE">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-4xl mx-auto">
           <button
             onClick={() => router.push("/candidate/invitations")}

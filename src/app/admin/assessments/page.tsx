@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -31,6 +30,10 @@ export default function AdminAssessmentsPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+
+  const [editingPriceId, setEditingPriceId] = useState<number | null>(null);
+  const [priceInput, setPriceInput] = useState("");
+  const [savingPriceId, setSavingPriceId] = useState<number | null>(null);
 
   const fetchAssessments = useCallback(async () => {
     try {
@@ -71,6 +74,75 @@ export default function AdminAssessmentsPage() {
   useEffect(() => {
     fetchAssessments();
   }, [fetchAssessments]);
+
+  const handleEditPrice = (assessment: Assessment) => {
+    setError("");
+    setEditingPriceId(assessment.id);
+    setPriceInput(String(assessment.price ?? 0));
+  };
+
+  const handleCancelPrice = () => {
+    setEditingPriceId(null);
+    setPriceInput("");
+    setError("");
+  };
+
+  const handleSavePrice = async (assessmentId: number) => {
+    const newPrice = Number(priceInput);
+
+    if (
+      priceInput.trim() === "" ||
+      !Number.isFinite(newPrice) ||
+      newPrice < 0
+    ) {
+      setError("Please enter a valid price (0 or greater).");
+      return;
+    }
+
+    try {
+      setSavingPriceId(assessmentId);
+      setError("");
+
+      const token = localStorage.getItem("accessToken");
+
+      if (!token) {
+        throw new Error("Please login again.");
+      }
+
+      const response = await fetch(
+        `${API_URL}/assessments/${assessmentId}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            price: newPrice,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to update assessment price.");
+      }
+
+      setEditingPriceId(null);
+      setPriceInput("");
+
+      await fetchAssessments();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while updating price."
+      );
+    } finally {
+      setSavingPriceId(null);
+    }
+  };
 
   const filteredAssessments = useMemo(() => {
     return assessments.filter((assessment) => {
@@ -231,9 +303,60 @@ export default function AdminAssessmentsPage() {
                         </td>
 
                         <td className="px-5 py-4 text-gray-700">
-                          {Number(assessment.price || 0) === 0
-                            ? "Free"
-                            : `৳${assessment.price}`}
+                          {editingPriceId === assessment.id ? (
+                            <div className="flex min-w-[190px] flex-col gap-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={priceInput}
+                                onChange={(e) => setPriceInput(e.target.value)}
+                                disabled={savingPriceId === assessment.id}
+                                className="w-28 rounded-md border border-gray-300 px-2 py-1.5 outline-none focus:border-blue-500"
+                                placeholder="Enter price"
+                              />
+
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSavePrice(assessment.id)
+                                  }
+                                  disabled={savingPriceId === assessment.id}
+                                  className="rounded bg-green-600 px-3 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                                >
+                                  {savingPriceId === assessment.id
+                                    ? "Saving..."
+                                    : "Save"}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={handleCancelPrice}
+                                  disabled={savingPriceId === assessment.id}
+                                  className="rounded bg-gray-200 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-300 disabled:opacity-50"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-3">
+                              <span>
+                                {Number(assessment.price || 0) === 0
+                                  ? "Free"
+                                  : `৳${assessment.price}`}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => handleEditPrice(assessment)}
+                                className="rounded bg-blue-50 px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-100"
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-5 py-4">

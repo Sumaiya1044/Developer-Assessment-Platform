@@ -126,7 +126,7 @@ export default function AdminUsersPage() {
 
   return (
     <DashboardGuard allowedRole="ADMIN">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
             <div>

@@ -1,28 +1,52 @@
+
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
 import DashboardGuard from "../../../../components/DashboardGuard";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://devassess-backend.onrender.com/api";
+  "https://devassess-backend.onrender.com/api/v1";
+
+const assessmentSchema = z.object({
+  title: z.string().trim().min(3, "Title must be at least 3 characters").max(200),
+  description: z.string().max(5000, "Description is too long"),
+  durationMinutes: z.coerce.number().int().min(1, "Duration must be at least 1 minute"),
+  passingScore: z.coerce.number().int().min(0, "Passing score cannot be negative"),
+  maxAttempts: z.coerce.number().int().min(1, "Maximum attempts must be at least 1"),
+});
+
+type AssessmentFormInput = z.input<typeof assessmentSchema>;
+type AssessmentFormData = z.output<typeof assessmentSchema>;
 
 export default function CreateAssessmentPage() {
   const router = useRouter();
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState("60");
-  const [passingScore, setPassingScore] = useState("60");
-  const [maxAttempts, setMaxAttempts] = useState("1");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<AssessmentFormInput, unknown, AssessmentFormData>({
+    resolver: zodResolver(assessmentSchema),
+    defaultValues: {
+      title: "",
+      description: "",
+      durationMinutes: 60,
+      passingScore: 60,
+      maxAttempts: 1,
+    },
+  });
 
+  async function handleCreateAssessment(values: AssessmentFormData) {
     setLoading(true);
     setMessage("");
     setSuccess(false);
@@ -35,7 +59,7 @@ export default function CreateAssessmentPage() {
         return;
       }
 
-      const response = await fetch(`${API_URL}/v1/assessments`, {
+      const response = await fetch(`${API_URL}/assessments`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -43,11 +67,7 @@ export default function CreateAssessmentPage() {
         },
         body: JSON.stringify({
           companyId: 1,
-          title,
-          description,
-          durationMinutes: Number(durationMinutes),
-          passingScore: Number(passingScore),
-          maxAttempts: Number(maxAttempts),
+          ...values,
           price: 0,
         }),
       });
@@ -62,12 +82,7 @@ export default function CreateAssessmentPage() {
       setMessage(
         `Assessment created successfully! Assessment ID: ${data.data?.id ?? "Created"}`
       );
-
-      setTitle("");
-      setDescription("");
-      setDurationMinutes("60");
-      setPassingScore("60");
-      setMaxAttempts("1");
+      reset();
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -81,7 +96,7 @@ export default function CreateAssessmentPage() {
 
   return (
     <DashboardGuard allowedRole="COMPANY">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-3xl mx-auto">
           <button
             onClick={() => router.push("/company/dashboard")}
@@ -90,7 +105,7 @@ export default function CreateAssessmentPage() {
             ← Back to Dashboard
           </button>
 
-          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-6 md:p-8">
+          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6 md:p-8">
             <h1 className="text-3xl font-bold text-cyan-400">
               Create Assessment
             </h1>
@@ -99,77 +114,57 @@ export default function CreateAssessmentPage() {
               Create a new assessment for your candidates.
             </p>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit(handleCreateAssessment)} className="space-y-5">
               <div>
-                <label className="block mb-2 font-medium">
-                  Assessment Title
-                </label>
+                <label className="block mb-2 font-medium">Assessment Title</label>
                 <input
+                  {...register("title")}
                   type="text"
-                  required
-                  minLength={3}
-                  maxLength={200}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
                   placeholder="Enter assessment title"
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.title && <p className="text-red-400 text-sm mt-1">{errors.title.message}</p>}
               </div>
 
               <div>
-                <label className="block mb-2 font-medium">
-                  Description
-                </label>
+                <label className="block mb-2 font-medium">Description</label>
                 <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  maxLength={5000}
+                  {...register("description")}
                   rows={4}
                   placeholder="Describe this assessment"
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.description && <p className="text-red-400 text-sm mt-1">{errors.description.message}</p>}
               </div>
 
               <div>
-                <label className="block mb-2 font-medium">
-                  Duration (Minutes)
-                </label>
+                <label className="block mb-2 font-medium">Duration (Minutes)</label>
                 <input
+                  {...register("durationMinutes")}
                   type="number"
-                  required
-                  min="1"
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(e.target.value)}
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.durationMinutes && <p className="text-red-400 text-sm mt-1">{errors.durationMinutes.message}</p>}
               </div>
 
               <div>
-                <label className="block mb-2 font-medium">
-                  Passing Score
-                </label>
+                <label className="block mb-2 font-medium">Passing Score</label>
                 <input
+                  {...register("passingScore")}
                   type="number"
-                  required
-                  min="0"
-                  value={passingScore}
-                  onChange={(e) => setPassingScore(e.target.value)}
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.passingScore && <p className="text-red-400 text-sm mt-1">{errors.passingScore.message}</p>}
               </div>
 
               <div>
-                <label className="block mb-2 font-medium">
-                  Maximum Attempts
-                </label>
+                <label className="block mb-2 font-medium">Maximum Attempts</label>
                 <input
+                  {...register("maxAttempts")}
                   type="number"
-                  required
-                  min="1"
-                  value={maxAttempts}
-                  onChange={(e) => setMaxAttempts(e.target.value)}
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.maxAttempts && <p className="text-red-400 text-sm mt-1">{errors.maxAttempts.message}</p>}
               </div>
 
               {message && (

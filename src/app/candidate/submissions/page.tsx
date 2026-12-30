@@ -63,7 +63,7 @@ export default function CandidateSubmissions() {
 
   return (
     <DashboardGuard allowedRole="CANDIDATE">
-      <main className="min-h-screen bg-[#080d19] text-white p-8">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-8">
         <Link
           href="/candidate/dashboard"
           className="text-cyan-400 hover:underline"

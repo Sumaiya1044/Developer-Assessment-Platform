@@ -1,41 +1,54 @@
+
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { register } from "../../../lib/auth";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { register as registerUser } from "../../../lib/auth";
+
+const registerSchema = z
+  .object({
+    name: z.string().trim().min(2, "Name must be at least 2 characters"),
+    email: z.string().email("Enter a valid email address"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string().min(1, "Confirm your password"),
+    role: z.enum(["CANDIDATE", "COMPANY"]),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+type RegisterFormData = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
   const router = useRouter();
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [role, setRole] = useState<"CANDIDATE" | "COMPANY">("CANDIDATE");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleRegister(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RegisterFormData>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: {
+      role: "CANDIDATE",
+    },
+  });
+
+  async function handleRegister(values: RegisterFormData) {
     setMessage("");
-
-    if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const result = await register({
-        name,
-        email,
-        password,
-        role,
-      });
+      const { confirmPassword, ...data } = values;
+      const result = await registerUser(data);
 
       if (!result.success) {
         setMessage(result.message || "Registration failed.");
@@ -53,41 +66,44 @@ export default function RegisterPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#080d19] px-5 py-10 text-white">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111a2d] p-8">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111a2d] p-5 sm:p-8">
         <h1 className="text-3xl font-bold">Create Account</h1>
 
         <p className="mt-2 text-slate-400">
           Register for Developer Assess
         </p>
 
-        <form onSubmit={handleRegister} className="mt-7 space-y-5">
-          <input
-            type="text"
-            placeholder="Full Name"
-            className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+        <form onSubmit={handleSubmit(handleRegister)} className="mt-7 space-y-5">
+          <div>
+            <input
+              type="text"
+              placeholder="Full Name"
+              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
+              {...register("name")}
+            />
+            {errors.name && (
+              <p className="mt-1 text-sm text-red-400">{errors.name.message}</p>
+            )}
+          </div>
 
-          <input
-            type="email"
-            placeholder="Email Address"
-            className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          <div>
+            <input
+              type="email"
+              placeholder="Email Address"
+              className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3"
+              {...register("email")}
+            />
+            {errors.email && (
+              <p className="mt-1 text-sm text-red-400">{errors.email.message}</p>
+            )}
+          </div>
 
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Password"
               className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3 pr-20"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={8}
-              required
+              {...register("password")}
             />
 
             <button
@@ -97,6 +113,12 @@ export default function RegisterPage() {
             >
               {showPassword ? "Hide" : "Show"}
             </button>
+
+            {errors.password && (
+              <p className="mt-1 text-sm text-red-400">
+                {errors.password.message}
+              </p>
+            )}
           </div>
 
           <div className="relative">
@@ -104,9 +126,7 @@ export default function RegisterPage() {
               type={showConfirmPassword ? "text" : "password"}
               placeholder="Confirm Password"
               className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3 pr-20"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
+              {...register("confirmPassword")}
             />
 
             <button
@@ -116,6 +136,12 @@ export default function RegisterPage() {
             >
               {showConfirmPassword ? "Hide" : "Show"}
             </button>
+
+            {errors.confirmPassword && (
+              <p className="mt-1 text-sm text-red-400">
+                {errors.confirmPassword.message}
+              </p>
+            )}
           </div>
 
           <div>
@@ -125,10 +151,7 @@ export default function RegisterPage() {
 
             <select
               className="w-full rounded-lg border border-white/10 bg-[#080d19] p-3 text-white"
-              value={role}
-              onChange={(e) =>
-                setRole(e.target.value as "CANDIDATE" | "COMPANY")
-              }
+              {...register("role")}
             >
               <option value="CANDIDATE">Candidate</option>
               <option value="COMPANY">Company</option>

@@ -216,7 +216,7 @@ export default function CompanyResults() {
 
   return (
     <DashboardGuard allowedRole="COMPANY">
-      <main className="min-h-screen bg-[#080d19] text-white p-8">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-8">
         <Link
           href="/company/dashboard"
           className="text-cyan-400 hover:underline"
@@ -288,7 +288,7 @@ export default function CompanyResults() {
           {results.map((item) => (
             <div
               key={item.attemptId}
-              className="rounded-xl border border-white/10 bg-[#111a2d] p-6"
+              className="rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6"
             >
               <h2 className="text-xl font-semibold text-cyan-400">
                 {item.candidate?.name || "Unknown Candidate"}

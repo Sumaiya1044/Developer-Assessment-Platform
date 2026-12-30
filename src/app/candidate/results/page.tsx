@@ -7,13 +7,16 @@ import DashboardGuard from "../../../components/DashboardGuard";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://devassess-backend.onrender.com/api";
+  "https://devassess-backend.onrender.com/api/v1";
 
 interface ResultItem {
   attemptId: number;
   assessmentId: number;
+  assessmentTitle: string;
   attemptNumber: number;
   status: string;
+  startedAt: string | null;
+  expiresAt: string | null;
   submittedAt: string | null;
   score: number | null;
   result: {
@@ -21,7 +24,7 @@ interface ResultItem {
     maxScore: number;
     percentage: number;
     passed: boolean;
-  };
+  } | null;
   writtenSubmissions?: {
     questionId: number;
     title: string;
@@ -41,8 +44,12 @@ export default function CandidateResults() {
       try {
         const token = localStorage.getItem("accessToken");
 
+        if (!token) {
+          throw new Error("Please login again.");
+        }
+
         const response = await fetch(
-          `${API_URL}/v1/attempts/my-results`,
+          `${API_URL}/attempts/my-results`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -53,7 +60,7 @@ export default function CandidateResults() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.message || "Failed to load results");
+          throw new Error(data.message || "Failed to load history");
         }
 
         setResults(data.data || []);
@@ -69,9 +76,22 @@ export default function CandidateResults() {
     fetchResults();
   }, []);
 
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "SUBMITTED":
+        return "text-green-400";
+      case "IN_PROGRESS":
+        return "text-yellow-400";
+      case "EXPIRED":
+        return "text-red-400";
+      default:
+        return "text-slate-400";
+    }
+  };
+
   return (
     <DashboardGuard allowedRole="CANDIDATE">
-      <main className="min-h-screen bg-[#080d19] text-white p-8">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-8">
         <Link
           href="/candidate/dashboard"
           className="text-cyan-400 hover:underline"
@@ -80,15 +100,17 @@ export default function CandidateResults() {
         </Link>
 
         <h1 className="text-3xl font-bold mt-6 text-green-400">
-          My Results
+          Assessment History
         </h1>
 
         <p className="text-slate-400 mt-2">
-          View your assessment scores and results.
+          View all your assessment attempts, statuses and results.
         </p>
 
         {loading && (
-          <p className="mt-8 text-slate-300">Loading results...</p>
+          <p className="mt-8 text-slate-300">
+            Loading assessment history...
+          </p>
         )}
 
         {error && (
@@ -97,7 +119,7 @@ export default function CandidateResults() {
 
         {!loading && !error && results.length === 0 && (
           <p className="mt-8 text-slate-400">
-            No assessment results found yet.
+            No assessment history found yet.
           </p>
         )}
 
@@ -108,33 +130,67 @@ export default function CandidateResults() {
               className="rounded-xl border border-white/10 bg-[#111a2d] p-6"
             >
               <h2 className="text-xl font-semibold">
-                Assessment #{item.assessmentId}
+                {item.assessmentTitle || `Assessment #${item.assessmentId}`}
               </h2>
 
               <div className="space-y-2 mt-4 text-slate-300">
+                <p>Assessment ID: {item.assessmentId}</p>
                 <p>Attempt ID: {item.attemptId}</p>
                 <p>Attempt Number: {item.attemptNumber}</p>
+
                 <p>
-                  Score: {item.result.totalScore} / {item.result.maxScore}
+                  Started:{" "}
+                  {item.startedAt
+                    ? new Date(item.startedAt).toLocaleString()
+                    : "N/A"}
                 </p>
+
                 <p>
-                  Percentage: {Number(item.result.percentage).toFixed(2)}%
+                  Expires:{" "}
+                  {item.expiresAt
+                    ? new Date(item.expiresAt).toLocaleString()
+                    : "N/A"}
                 </p>
+
                 <p>
                   Submitted:{" "}
                   {item.submittedAt
                     ? new Date(item.submittedAt).toLocaleString()
-                    : "N/A"}
+                    : "Not submitted"}
                 </p>
+
+                {item.result ? (
+                  <>
+                    <p>
+                      Score: {item.result.totalScore} / {item.result.maxScore}
+                    </p>
+                    <p>
+                      Percentage:{" "}
+                      {Number(item.result.percentage).toFixed(2)}%
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-slate-400">
+                    Score: Not evaluated yet
+                  </p>
+                )}
               </div>
 
-              <p
-                className={`mt-5 font-bold ${
-                  item.result.passed ? "text-green-400" : "text-red-400"
-                }`}
-              >
-                {item.result.passed ? "PASSED" : "NOT PASSED"}
+              <p className={`mt-5 font-bold ${getStatusColor(item.status)}`}>
+                Status: {item.status}
               </p>
+
+              {item.result && (
+                <p
+                  className={`mt-2 font-semibold ${
+                    item.result.passed
+                      ? "text-green-400"
+                      : "text-red-400"
+                  }`}
+                >
+                  Result: {item.result.passed ? "PASSED" : "NOT PASSED"}
+                </p>
+              )}
 
               {item.writtenSubmissions &&
                 item.writtenSubmissions.length > 0 && (

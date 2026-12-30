@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getAuthRole, getDashboardPath, type UserRole } from "../../lib/auth";
+import { getDashboardPath, type UserRole } from "../../lib/auth";
+import { useAuthStore } from "../store/authStore";
 
 export default function DashboardGuard({
   allowedRole,
@@ -14,24 +15,31 @@ export default function DashboardGuard({
   const router = useRouter();
   const [allowed, setAllowed] = useState(false);
 
+  const initializeAuth = useAuthStore((state) => state.initializeAuth);
+
   useEffect(() => {
-    const token = localStorage.getItem("accessToken");
-    const role = getAuthRole();
+    initializeAuth();
+
+    const { token, role } = useAuthStore.getState();
 
     if (!token || !role) {
       router.replace("/login");
       return;
     }
 
-    if (role === "ADMIN" || role === allowedRole) {
+    if (role === allowedRole) {
       setAllowed(true);
     } else {
       router.replace(getDashboardPath(role));
     }
-  }, [allowedRole, router]);
+  }, [allowedRole, initializeAuth, router]);
 
   if (!allowed) {
-    return <p className="p-8 text-white">Loading...</p>;
+    return (
+      <main className="flex min-h-[60vh] items-center justify-center">
+        <p className="text-gray-600">Checking access...</p>
+      </main>
+    );
   }
 
   return <>{children}</>;

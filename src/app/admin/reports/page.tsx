@@ -201,7 +201,7 @@ export default function AdminReportsPage() {
                 </div>
               </section>
 
-              <section className="mt-8 rounded-xl border border-white/10 bg-[#111a2d] p-6">
+              <section className="mt-8 rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6">
                 <h2 className="text-lg font-semibold">
                   Overall Pass Rate
                 </h2>

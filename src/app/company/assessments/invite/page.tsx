@@ -1,25 +1,52 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
 import DashboardGuard from "../../../../components/DashboardGuard";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://devassess-backend.onrender.com/api";
+  "https://devassess-backend.onrender.com/api/v1";
+
+const inviteSchema = z.object({
+  assessmentId: z.string().regex(/^[1-9]\d*$/, "Enter a valid Assessment ID"),
+  candidateId: z.string().regex(/^[1-9]\d*$/, "Enter a valid Candidate ID"),
+  expiresAt: z.string().refine(
+    (value) => !value || (
+      !Number.isNaN(new Date(value).getTime()) &&
+      new Date(value).getTime() > Date.now()
+    ),
+    "Expiry date must be in the future"
+  ),
+});
+
+type InviteFormData = z.infer<typeof inviteSchema>;
 
 export default function InviteCandidatesPage() {
   const router = useRouter();
 
-  const [candidateId, setCandidateId] = useState("");
-  const [expiresAt, setExpiresAt] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<InviteFormData>({
+    resolver: zodResolver(inviteSchema),
+    defaultValues: {
+      assessmentId: "3",
+      candidateId: "",
+      expiresAt: "",
+    },
+  });
 
+  async function handleInvite(values: InviteFormData) {
     setLoading(true);
     setMessage("");
     setSuccess(false);
@@ -33,14 +60,14 @@ export default function InviteCandidatesPage() {
       }
 
       const body = {
-        assessmentId: 1,
-        candidateId: Number(candidateId),
-        ...(expiresAt && {
-          expiresAt: new Date(expiresAt).toISOString(),
+        assessmentId: Number(values.assessmentId),
+        candidateId: Number(values.candidateId),
+        ...(values.expiresAt && {
+          expiresAt: new Date(values.expiresAt).toISOString(),
         }),
       };
 
-      const response = await fetch(`${API_URL}/v1/invitations`, {
+      const response = await fetch(`${API_URL}/invitations`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -57,8 +84,11 @@ export default function InviteCandidatesPage() {
 
       setSuccess(true);
       setMessage("Invitation sent successfully!");
-      setCandidateId("");
-      setExpiresAt("");
+      reset({
+        assessmentId: values.assessmentId,
+        candidateId: "",
+        expiresAt: "",
+      });
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Something went wrong."
@@ -70,7 +100,7 @@ export default function InviteCandidatesPage() {
 
   return (
     <DashboardGuard allowedRole="COMPANY">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-3xl mx-auto">
           <button
             onClick={() => router.push("/company/dashboard")}
@@ -79,40 +109,46 @@ export default function InviteCandidatesPage() {
             ← Back to Dashboard
           </button>
 
-          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-6 md:p-8">
+          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6 md:p-8">
             <h1 className="text-3xl font-bold text-cyan-400">
               Invite Candidates
             </h1>
 
             <p className="text-slate-400 mt-2 mb-8">
-              Send an invitation for Assessment ID 1.
+              Send an invitation for an assessment.
             </p>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit(handleInvite)} className="space-y-5">
               <div>
-                <label className="block mb-2 font-medium">
-                  Assessment ID
-                </label>
+                <label className="block mb-2 font-medium">Assessment ID</label>
                 <input
-                  value="1"
-                  disabled
-                  className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 text-slate-400"
+                  {...register("assessmentId")}
+                  type="number"
+                  min="1"
+                  placeholder="Enter assessment ID"
+                  className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 text-white outline-none focus:border-cyan-400"
                 />
+                {errors.assessmentId && (
+                  <p className="text-red-400 text-sm mt-1">
+                    {errors.assessmentId.message}
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block mb-2 font-medium">
-                  Candidate ID
-                </label>
+                <label className="block mb-2 font-medium">Candidate ID</label>
                 <input
+                  {...register("candidateId")}
                   type="number"
-                  required
                   min="1"
-                  value={candidateId}
-                  onChange={(e) => setCandidateId(e.target.value)}
                   placeholder="Enter candidate ID"
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.candidateId && (
+                  <p className="text-red-400 text-sm mt-1">
+                    {errors.candidateId.message}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -120,11 +156,15 @@ export default function InviteCandidatesPage() {
                   Invitation Expiry (Optional)
                 </label>
                 <input
+                  {...register("expiresAt")}
                   type="datetime-local"
-                  value={expiresAt}
-                  onChange={(e) => setExpiresAt(e.target.value)}
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
+                {errors.expiresAt && (
+                  <p className="text-red-400 text-sm mt-1">
+                    {errors.expiresAt.message}
+                  </p>
+                )}
               </div>
 
               {message && (

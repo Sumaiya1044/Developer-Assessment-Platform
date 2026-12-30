@@ -36,6 +36,15 @@ export async function login(data: {
   return response.json();
 }
 
+export async function demoLogin(role: UserRole) {
+  const response = await fetch(`${API_URL}/auth/demo-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role, password: "DevAssessDemo2026!" }),
+  });
+  return response.json();
+}
+
 export function saveAuth(token: string, role: UserRole) {
   localStorage.setItem("accessToken", token);
   localStorage.setItem("userRole", role);

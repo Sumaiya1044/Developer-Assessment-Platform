@@ -4,14 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DashboardGuard from "../../../components/DashboardGuard";
-import { logout } from "../../../../lib/auth";
+import { useAuthStore } from "../../../store/authStore";
 
 export default function AdminDashboard() {
   const router = useRouter();
+  const clearAuth = useAuthStore((state) => state.logout);
   const [confirm, setConfirm] = useState(false);
 
   function handleLogout() {
-    logout();
+    clearAuth();
     router.replace("/login");
   }
 
@@ -56,7 +57,7 @@ export default function AdminDashboard() {
           ))}
         </nav>
 
-        <section className="p-8">
+        <section className="p-4 sm:p-6 md:p-8">
           <h2 className="text-3xl font-bold">Admin Dashboard</h2>
 
           <p className="text-slate-400 mt-2">

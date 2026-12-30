@@ -31,7 +31,7 @@ export default function MyInvitationsPage() {
       }
 
       const response = await fetch(
-        `${API_URL}/v1/invitations/my-invitations`,
+       `${API_URL}/invitations/my-invitations`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -68,7 +68,7 @@ export default function MyInvitationsPage() {
       const token = localStorage.getItem("accessToken");
 
       const response = await fetch(
-        `${API_URL}/v1/invitations/${id}/respond`,
+       `${API_URL}/invitations/${id}/respond`,
         {
           method: "PATCH",
           headers: {
@@ -98,7 +98,7 @@ export default function MyInvitationsPage() {
 
   return (
     <DashboardGuard allowedRole="CANDIDATE">
-      <main className="min-h-screen bg-[#080d19] text-white p-6 md:p-10">
+      <main className="min-h-screen bg-[#080d19] text-white p-4 sm:p-6 md:p-10">
         <div className="max-w-4xl mx-auto">
           <button
             onClick={() => router.push("/candidate/dashboard")}
@@ -107,7 +107,7 @@ export default function MyInvitationsPage() {
             ← Back to Dashboard
           </button>
 
-          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-6 md:p-8">
+          <div className="rounded-xl border border-white/10 bg-[#111a2d] p-4 sm:p-6 md:p-8">
             <h1 className="text-3xl font-bold text-cyan-400">
               My Invitations
             </h1>
