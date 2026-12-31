@@ -100,16 +100,16 @@ export default function CandidateResults() {
         </Link>
 
         <h1 className="text-3xl font-bold mt-6 text-green-400">
-          Assessment History
+          My Results
         </h1>
 
         <p className="text-slate-400 mt-2">
-          View all your assessment attempts, statuses and results.
+          View your assessment results and performance.
         </p>
 
         {loading && (
           <p className="mt-8 text-slate-300">
-            Loading assessment history...
+            Loading your results...
           </p>
         )}
 
