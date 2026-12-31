@@ -58,12 +58,20 @@ export default function CompanyDashboard() {
               "Publish Assessment",
               "Invite Candidates",
               "View Results",
+              "Cheating Activities",
             ].map((item) => (
               <div
                 key={item}
                 className="rounded-xl border border-white/10 bg-[#111a2d] p-6"
               >
-                {item === "View Results" ? (
+                {item === "Cheating Activities" ? (
+                  <Link href="/company/cheating-activities" className="block">
+                    <h3 className="text-lg font-semibold">{item}</h3>
+                    <p className="text-slate-400 mt-2">
+                      Review candidate tab-switch activity logs.
+                    </p>
+                  </Link>
+                ) : item === "View Results" ? (
                   <Link href="/company/results" className="block">
                     <h3 className="text-lg font-semibold">{item}</h3>
                     <p className="text-slate-400 mt-2">

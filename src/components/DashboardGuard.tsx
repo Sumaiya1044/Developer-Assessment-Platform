@@ -27,7 +27,7 @@ export default function DashboardGuard({
       return;
     }
 
-    if (role === allowedRole) {
+    if (role === "ADMIN" || role === allowedRole) {
       setAllowed(true);
     } else {
       router.replace(getDashboardPath(role));
