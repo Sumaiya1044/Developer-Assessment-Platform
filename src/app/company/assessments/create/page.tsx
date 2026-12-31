@@ -18,6 +18,7 @@ const assessmentSchema = z.object({
   durationMinutes: z.coerce.number().int().min(1, "Duration must be at least 1 minute"),
   passingScore: z.coerce.number().int().min(0, "Passing score cannot be negative"),
   maxAttempts: z.coerce.number().int().min(1, "Maximum attempts must be at least 1"),
+  price: z.coerce.number().int().min(0, "Price cannot be negative"),
 });
 
 type AssessmentFormInput = z.input<typeof assessmentSchema>;
@@ -43,6 +44,7 @@ export default function CreateAssessmentPage() {
       durationMinutes: 60,
       passingScore: 60,
       maxAttempts: 1,
+      price: 0,
     },
   });
 
@@ -68,7 +70,6 @@ export default function CreateAssessmentPage() {
         body: JSON.stringify({
           companyId: 1,
           ...values,
-          price: 0,
         }),
       });
 
@@ -165,6 +166,13 @@ export default function CreateAssessmentPage() {
                   className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400"
                 />
                 {errors.maxAttempts && <p className="text-red-400 text-sm mt-1">{errors.maxAttempts.message}</p>}
+              </div>
+
+              <div>
+                <label className="block mb-2 font-medium">Assessment Price (৳)</label>
+                <input {...register("price")} type="number" min="0" step="1" placeholder="0 = Free Assessment" className="w-full rounded-lg bg-[#080d19] border border-white/10 p-3 outline-none focus:border-cyan-400" />
+                {errors.price && <p className="text-red-400 text-sm mt-1">{errors.price.message}</p>}
+                <p className="text-slate-400 text-sm mt-1">Enter 0 for Free Trial or enter a price for Paid Assessment.</p>
               </div>
 
               {message && (

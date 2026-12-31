@@ -75,10 +75,16 @@ export default function ManageQuestionsPage() {
         }
 
         const list = Array.isArray(data.data) ? data.data : [];
-        setAssessments(list);
+        const draftAssessments = list.filter(
+          (item: Assessment) => item.status?.toUpperCase() === "DRAFT"
+        );
 
-        if (list.length > 0) {
-          setSelectedAssessmentId(String(list[0].id));
+        setAssessments(draftAssessments);
+
+        if (draftAssessments.length > 0) {
+          setSelectedAssessmentId(String(draftAssessments[0].id));
+        } else {
+          setSelectedAssessmentId("");
         }
       } catch (error) {
         setMessage(
@@ -306,7 +312,7 @@ export default function ManageQuestionsPage() {
                   <p className="text-slate-400">Loading assessments...</p>
                 ) : assessments.length === 0 ? (
                   <p className="text-red-400">
-                    No assessments found. Create an assessment first.
+                    No draft assessments available. Create a new assessment first.
                   </p>
                 ) : (
                   <select

@@ -51,14 +51,16 @@ export default function PublishAssessmentPage() {
         ? data.data
         : [];
 
-      setAssessments(list);
-
-      const firstDraft = list.find(
+      const draftAssessments = list.filter(
         (item) => item.status?.toUpperCase() === "DRAFT"
       );
 
-      if (firstDraft) {
-        setSelectedId(String(firstDraft.id));
+      setAssessments(draftAssessments);
+
+      if (draftAssessments.length > 0) {
+        setSelectedId(String(draftAssessments[0].id));
+      } else {
+        setSelectedId("");
       }
     } catch (error) {
       setMessage(
@@ -151,7 +153,7 @@ export default function PublishAssessmentPage() {
               </p>
             ) : assessments.length === 0 ? (
               <p className="mt-8 text-yellow-400">
-                No assessments found. Create an assessment first.
+                No draft assessments available. Create a new assessment first.
               </p>
             ) : (
               <>
